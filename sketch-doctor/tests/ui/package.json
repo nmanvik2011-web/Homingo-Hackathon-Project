@@ -1,0 +1,11 @@
+{
+  "name": "sketch-doctor-ui-test",
+  "private": true,
+  "description": "Headless smoke test for the Sketch Doctor web UI",
+  "scripts": {
+    "test": "node ui_test.js"
+  },
+  "dependencies": {
+    "jsdom": "^31.0.0"
+  }
+}

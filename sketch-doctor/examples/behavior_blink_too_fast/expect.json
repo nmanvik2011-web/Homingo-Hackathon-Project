@@ -1,0 +1,1 @@
+{"simulate": {"seconds": 4}, "pins": {"13": {"period_ms": [950, 1050], "transitions": [6, 20]}}}

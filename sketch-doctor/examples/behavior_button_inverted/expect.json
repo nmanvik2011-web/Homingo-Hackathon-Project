@@ -1,0 +1,1 @@
+{"simulate": {"seconds": 2, "inputs": [{"pin": 2, "level": 0, "at_ms": 500}, {"pin": 2, "level": 1, "at_ms": 1000}]}, "pins": {"13": {"high_ms": [400, 600]}}}

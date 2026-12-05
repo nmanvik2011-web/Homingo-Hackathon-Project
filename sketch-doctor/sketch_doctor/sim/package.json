@@ -1,0 +1,6 @@
+{
+  "name": "sketch-doctor-sim",
+  "private": true,
+  "description": "Runs compiled Arduino Uno/Nano firmware in the avr8js emulator and reports what the board did",
+  "dependencies": { "avr8js": "^0.21.1" }
+}

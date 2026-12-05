@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sketch Doctor</title>
+<style>
+  :root { --bg:#fff; --fg:#1a1a1a; --mut:#666; --card:#f5f5f4; --line:#ddd; --acc:#d95c14; --ok:#1a7f37; --bad:#c62828; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161616; --fg:#eee; --mut:#999; --card:#222; --line:#333; --acc:#f07a35; --ok:#4cc27a; --bad:#ff6b6b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, sans-serif; }
+  main { max-width:1000px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  @media (min-width: 800px) { main { grid-template-columns: 1fr 1fr; } header, .full { grid-column: 1 / -1; } }
+  h1 { margin:0; font-size:1.4rem; } p.sub { margin:4px 0 0; color:var(--mut); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  label { display:block; font-size:.85rem; color:var(--mut); margin:8px 0 4px; }
+  input[type=text], select, textarea { width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); font:inherit; }
+  textarea { height:300px; font:13px/1.4 ui-monospace, monospace; }
+  button { padding:10px 16px; border:0; border-radius:999px; background:var(--acc); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  ul { list-style:none; margin:0; padding:0; } li { padding:6px 0; border-bottom:1px solid var(--line); font-size:.9rem; }
+  li.ok::before { content:"\2713  "; color:var(--ok); } li.fail::before { content:"\2717  "; color:var(--bad); }
+  li.err { color:var(--bad); } li.note { color:var(--mut); font-style:italic; }
+  pre { margin:8px 0 0; padding:10px; background:var(--bg); border:1px solid var(--line); border-radius:8px; overflow-x:auto; font-size:12.5px; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-weight:600; color:#fff; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Sketch Doctor</h1>
+    <p class="sub">Paste a broken Arduino sketch. The agent compiles it, fixes it, and explains the change.</p>
+  </header>
+
+  <section class="card">
+    <label for="example">Example</label>
+    <select id="example"></select>
+    <label for="sketch">Sketch</label>
+    <textarea id="sketch" spellcheck="false" placeholder="Paste your .ino code here"></textarea>
+    <label for="fqbn">Board (FQBN)</label>
+    <input type="text" id="fqbn" value="arduino:avr:uno" autocomplete="off" spellcheck="false">
+    <label for="hint">Hint (optional: symptoms, serial output)</label>
+    <input type="text" id="hint" placeholder="e.g. the LED never turns on" autocomplete="off">
+    <label><input type="checkbox" id="install"> Allow installing missing libraries (changes local libraries)</label>
+    <p><button id="run">Fix it</button></p>
+  </section>
+
+  <section class="card">
+    <strong>Agent activity</strong>
+    <ul id="log" aria-live="polite"></ul>
+  </section>
+
+  <section class="card full" id="result" hidden>
+    <span class="badge" id="badge"></span> <span id="meta"></span>
+    <p id="summary"></p>
+    <p id="review"></p>
+    <strong>Diff</strong><pre id="diff"></pre>
+    <strong>Fixed code</strong> <button id="copy" type="button">Copy</button><pre id="code"></pre>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const add = (cls, html) => { const li = document.createElement('li'); li.className = cls; li.innerHTML = html; $('log').appendChild(li); };
+
+(async () => {
+  const names = await (await fetch('/api/examples')).json();
+  $('example').innerHTML = '<option value="">Load an example...</option>' + names.map(n => `<option>${esc(n)}</option>`).join('');
+})();
+
+$('example').onchange = async e => {
+  if (!e.target.value) return;
+  $('sketch').value = (await (await fetch('/api/examples/' + encodeURIComponent(e.target.value))).json()).code;
+};
+
+$('copy').onclick = () => navigator.clipboard.writeText($('code').textContent);
+
+function handle(ev) {
+  if (ev.type === 'tool') add(ev.ok ? 'ok' : 'fail', `<b>${esc(ev.name)}</b> ${esc(ev.detail || '')}`);
+  else if (ev.type === 'note') add('note', esc(ev.text));
+  else if (ev.type === 'error') add('err', esc(ev.message));
+  else if (ev.type === 'done') {
+    $('badge').textContent = ev.fixed ? 'Fixed' : 'Not fixed';
+    $('badge').style.background = ev.fixed ? 'var(--ok)' : 'var(--bad)';
+    $('meta').textContent = `${ev.steps} steps` + (ev.tokens ? ` | ${ev.tokens.input + ev.tokens.output} tokens` : '') + (ev.installed.length ? ` | installed: ${ev.installed.join(', ')}` : '');
+    $('summary').textContent = ev.summary;
+    const r = ev.review;
+    $('review').textContent = `+${r.added} / -${r.removed} lines, ${Math.round(r.similarity * 100)}% similar to the original`
+      + (r.warnings.length ? '. Warning: ' + r.warnings.join('; ') + '. Review the diff carefully.' : '');
+    $('review').style.color = r.warnings.length ? 'var(--bad)' : 'var(--mut)';
+    $('diff').textContent = ev.diff || '(no changes)';
+    $('code').textContent = ev.code;
+    $('result').hidden = false;
+  }
+}
+
+$('run').onclick = async () => {
+  $('log').innerHTML = ''; $('result').hidden = true; $('run').disabled = true;
+  try {
+    const res = await fetch('/api/fix', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({sketch: $('sketch').value, fqbn: $('fqbn').value,
+                            hint: $('hint').value, allow_install: $('install').checked}),
+    });
+    if (!res.ok) { add('err', esc((await res.json()).error)); return; }
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { handle(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); }
+    }
+  } catch (e) { add('err', esc(e)); }
+  finally { $('run').disabled = false; }
+};
+</script>
+</body>
+</html>

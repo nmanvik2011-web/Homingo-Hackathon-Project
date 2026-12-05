@@ -1,0 +1,1 @@
+{"simulate": {"seconds": 1.5, "analog": {"A0": 2.5}}, "serial_contains": ["2.5"]}

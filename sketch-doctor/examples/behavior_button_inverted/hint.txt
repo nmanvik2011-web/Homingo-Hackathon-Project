@@ -1,0 +1,1 @@
+The button connects pin 2 to GND. The LED should light only while the button is held down, but it does the opposite.

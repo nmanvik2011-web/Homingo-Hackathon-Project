@@ -1,0 +1,1 @@
+A potentiometer is connected to A0. It should print the voltage in volts (0 to 5), but it prints large whole numbers.
